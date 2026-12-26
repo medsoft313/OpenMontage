@@ -85,7 +85,7 @@ CHECKPOINT_SCHEMA_PATH = (
 # live under PROJECTS_DIR/<project_id>/ — this is the location the Backlot
 # board watches. Callers may still pass a different pipeline_dir (tests do),
 # but production runs should use the default.
-from lib.paths import PROJECTS_DIR  # noqa: E402  (single source of truth)
+from lib.paths import PROJECTS_DIR, write_json_atomic  # noqa: E402  (single source of truth)
 
 PROJECT_MARKER_FILENAME = "project.json"
 HISTORY_DIRNAME = "history"
@@ -262,8 +262,7 @@ def init_project(
     if series is not None:
         marker["series"] = series
 
-    with open(marker_path, "w", encoding="utf-8") as f:
-        json.dump(marker, f, indent=2)
+    write_json_atomic(marker_path, marker)
 
     return project_dir
 
@@ -435,8 +434,7 @@ def _merge_decision_log(
             existing["decisions"].append(decision)
 
     path.parent.mkdir(parents=True, exist_ok=True)
-    with open(path, "w", encoding="utf-8") as f:
-        json.dump(existing, f, indent=2)
+    write_json_atomic(path, existing)
 
 
 def write_checkpoint(

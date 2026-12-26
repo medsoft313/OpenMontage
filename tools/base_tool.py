@@ -259,6 +259,15 @@ def _hash_file(path: Path) -> Optional[str]:
         return None
 
 
+# Inputs that control where or how a call runs, never what it produces.
+_RUNTIME_ONLY_INPUTS = frozenset({
+    "output_path", "output_dir", "project_dir", "scene_id", "operation_id",
+    "dry_run", "approval", "job_path", "resume_job", "poll_interval",
+    "poll_interval_seconds", "poll_timeout", "poll_timeout_seconds",
+    "timeout_seconds", "remotion_timeout_ms",
+})
+
+
 def _fingerprint_value(value: Any) -> Any:
     """Make one cache-key value content-addressed.
 
@@ -591,6 +600,15 @@ class BaseTool(ABC):
         destination suffix is included because local encoders select their
         output container from it; moving between formats must render again.
         """
+        # Any other declared input may change the output too. Omitted and
+        # default values are left out, so existing keys stay valid.
+        props = (self.input_schema or {}).get("properties", {})
+        extra = {
+            k: v for k, v in inputs.items()
+            if k in props and k not in self.idempotency_key_fields
+            and k not in _RUNTIME_ONLY_INPUTS
+            and v is not None and v != props[k].get("default")
+        }
         key_data = {
             "tool": self.name,
             "version": self.version,
@@ -600,6 +618,8 @@ class BaseTool(ABC):
                 for k in self.idempotency_key_fields
             },
         }
+        if extra:
+            key_data["extra"] = {k: _fingerprint_value(v) for k, v in extra.items()}
         raw = json.dumps(key_data, sort_keys=True, default=str)
         return hashlib.sha256(raw.encode()).hexdigest()
 

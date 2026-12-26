@@ -9,6 +9,7 @@ from __future__ import annotations
 import hashlib
 import json
 import shutil
+import tempfile
 import urllib.request
 import zipfile
 from pathlib import Path
@@ -64,8 +65,10 @@ def _sha256(path: Path) -> str:
 
 def _download(url: str, destination: Path) -> None:
     request = urllib.request.Request(url, headers={"User-Agent": "OpenMontage/threejs-asset-catalog"})
-    with urllib.request.urlopen(request, timeout=120) as response, destination.open("wb") as output:
+    partial = destination.with_name(destination.name + ".part")
+    with urllib.request.urlopen(request, timeout=120) as response, partial.open("wb") as output:
         shutil.copyfileobj(response, output)
+    partial.replace(destination)
 
 
 class ThreeJSAssetCatalog(BaseTool):
@@ -139,9 +142,14 @@ class ThreeJSAssetCatalog(BaseTool):
             _download(source["download_url"], archive)
         extract_root = root / "source"
         if not extract_root.exists():
-            extract_root.mkdir(parents=True)
-            with zipfile.ZipFile(archive) as package:
-                package.extractall(extract_root)
+            partial_root = Path(tempfile.mkdtemp(prefix="source.partial-", dir=root))
+            try:
+                with zipfile.ZipFile(archive) as package:
+                    package.extractall(partial_root)
+                partial_root.rename(extract_root)
+            finally:
+                if partial_root.exists():
+                    shutil.rmtree(partial_root, ignore_errors=True)
 
         models = sorted(
             path for path in extract_root.rglob("*")

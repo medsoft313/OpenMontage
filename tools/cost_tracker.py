@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Any, Optional
 
 from lib.config_model import BudgetMode
+from lib.paths import write_json_atomic
 
 
 class EntryStatus(str, Enum):
@@ -114,18 +115,20 @@ class CostTracker:
         self._save()
         return entry_id
 
-    def reserve(self, entry_id: str) -> None:
+    def reserve(self, entry_id: str, *, approved: bool = False) -> None:
         """Reserve budget for an estimated entry.
 
         Raises BudgetExceededError in cap mode, or ApprovalRequiredError
-        when the action exceeds the single-action approval threshold.
+        when the action exceeds the single-action approval threshold. Pass
+        ``approved=True`` only after the user approved this specific action;
+        the cap still applies.
         """
         entry = self._find(entry_id)
         self._require_status(entry, EntryStatus.ESTIMATED, "reserve")
         estimated = entry["estimated_usd"]
 
         # Check single-action approval threshold
-        if estimated > self.single_action_approval_usd:
+        if estimated > self.single_action_approval_usd and not approved:
             if self.mode != BudgetMode.OBSERVE:
                 raise ApprovalRequiredError(
                     f"Action costs ${estimated:.2f}, exceeds "
@@ -133,7 +136,7 @@ class CostTracker:
                 )
 
         # Check new paid tool approval
-        if self.require_approval_for_new_paid_tool and estimated > 0:
+        if self.require_approval_for_new_paid_tool and estimated > 0 and not approved:
             if entry["tool"] not in self._approved_tools:
                 if self.mode != BudgetMode.OBSERVE:
                     raise ApprovalRequiredError(
@@ -499,8 +502,7 @@ class CostTracker:
             "entries": self.entries,
         }
         self.cost_log_path.parent.mkdir(parents=True, exist_ok=True)
-        with open(self.cost_log_path, "w") as f:
-            json.dump(data, f, indent=2)
+        write_json_atomic(self.cost_log_path, data)
 
     def _load(self) -> None:
         with open(self.cost_log_path) as f:  # type: ignore[arg-type]

@@ -12,6 +12,7 @@ import time
 from pathlib import Path
 from typing import Any, Optional
 
+from lib.paths import transcript_filename
 from tools.base_tool import (
     BaseTool,
     Determinism,
@@ -38,7 +39,7 @@ class Transcriber(BaseTool):
 
     dependencies = ["python:faster_whisper"]
     install_instructions = (
-        "pip install faster-whisper  # CPU mode\n"
+        "pip install -r requirements-transcribe.txt  # faster-whisper, CPU mode\n"
         "pip install faster-whisper[gpu]  # GPU mode (requires CUDA)\n"
         "pip install whisperx  # For diarization support"
     )
@@ -228,8 +229,14 @@ class Transcriber(BaseTool):
             "gpu_fallback_reason": gpu_fallback_reason,
         }
 
+        if diarize and not any("speaker" in s for s in segments):
+            result_data["diarization_warning"] = (
+                "Speaker labels were requested but not produced "
+                "(needs whisperx and HF_TOKEN)."
+            )
+
         # Write transcript JSON
-        output_path = output_dir / f"{input_path.stem}_transcript.json"
+        output_path = output_dir / transcript_filename(input_path)
         output_path.write_text(json.dumps(result_data, indent=2), encoding="utf-8")
 
         return ToolResult(

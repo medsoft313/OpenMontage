@@ -84,9 +84,11 @@ hub = ChangeHub()
 # Library summaries are expensive to derive (full state parse per project);
 # cache per project and invalidate from the watcher.
 _summary_cache: dict[str, dict] = {}
+_summary_versions: dict[str, int] = {}
 
 
 def _invalidate_summary(project_id: str) -> None:
+    _summary_versions[project_id] = _summary_versions.get(project_id, 0) + 1
     _summary_cache.pop(project_id, None)
 
 
@@ -99,6 +101,7 @@ def _cached_summaries() -> list[dict]:
             continue
         cached = _summary_cache.get(entry.name)
         if cached is None:
+            version = _summary_versions.get(entry.name, 0)
             try:
                 cached = summarize_project(entry)
             except Exception:
@@ -111,7 +114,9 @@ def _cached_summaries() -> list[dict]:
                     "stage_states": [], "completed_count": 0,
                     "render_count": 0, "scene_count": 0, "error": "unreadable",
                 }
-            _summary_cache[entry.name] = cached
+            # A change that arrived while summarizing makes this result stale.
+            if _summary_versions.get(entry.name, 0) == version:
+                _summary_cache[entry.name] = cached
         summaries.append(cached)
     summaries.sort(key=lambda s: (not s["live"], -(s["last_activity"] or 0)))
     return summaries
@@ -144,8 +149,8 @@ async def _watch_projects() -> None:
         from watchfiles import awatch
     except ImportError:
         return  # watcher unavailable → board still works via manual refresh
-    if not PROJECTS_DIR.is_dir():
-        return
+    # A fresh checkout has no projects/ yet; without it nothing is ever watched.
+    PROJECTS_DIR.mkdir(parents=True, exist_ok=True)
     async for changes in awatch(PROJECTS_DIR, recursive=True, step=400):
         touched: set[str] = set()
         for _change, path_str in changes:

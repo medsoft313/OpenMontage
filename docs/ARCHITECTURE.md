@@ -308,14 +308,15 @@ Checkpoints persist pipeline state as JSON in the project's `pipeline/` director
 
 ## Budget Governance
 
-The `CostTracker` enforces spending controls across the pipeline.
+The `CostTracker` applies spending controls when the orchestrating agent calls it.
+Tools do not call it themselves, so it is not a hard limit on spend.
 
 ### Lifecycle
 
 ```
 estimate(tool, operation, $) → entry_id
         |
-reserve(entry_id)          # locks budget
+reserve(entry_id)          # locks budget; approved=True after the user approves
         |
 reconcile(entry_id, $)     # records actual spend
 ```

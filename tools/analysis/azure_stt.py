@@ -23,6 +23,7 @@ import time
 from pathlib import Path
 from typing import Any
 
+from lib.paths import transcript_filename
 from tools.base_tool import (
     BaseTool,
     Determinism,
@@ -301,7 +302,7 @@ class AzureSpeechToText(BaseTool):
 
         result_data = self._parse_payload(payload, locales)
         result_data["provider"] = "azure"
-        output_path = output_dir / f"{input_path.stem}_transcript.json"
+        output_path = output_dir / transcript_filename(input_path)
         output_path.write_text(json.dumps(result_data, indent=2), encoding="utf-8")
 
         return ToolResult(

@@ -57,6 +57,22 @@ def _validate_font_file(field: str, value: str) -> str:
     return value
 
 
+def _font_path(name: str) -> str:
+    """Full path of an installed Windows font, else the bare name.
+
+    Some Windows FFmpeg builds have no Fontconfig setup and crash when
+    drawtext has to look a font up by name.
+    """
+    for root in (
+        Path(os.environ.get("WINDIR", "")) / "Fonts",
+        Path(os.environ.get("LOCALAPPDATA", "")) / "Microsoft" / "Windows" / "Fonts",
+    ):
+        candidate = root / name
+        if os.name == "nt" and candidate.is_file():
+            return _safe_filter_path(candidate)
+    return name
+
+
 def _validate_int_range(field: str, value: Any, lo: int, hi: int) -> int:
     if isinstance(value, bool) or not isinstance(value, int):
         raise ValueError(f"{field!r} must be an integer, got {value!r}")
@@ -251,7 +267,7 @@ class ShowcaseCard(BaseTool):
             title_path = _write_drawtext_textfile(text_tmp_dir, title)
             filters.append(
                 f"drawtext=textfile='{_safe_filter_path(title_path)}':expansion=none"
-                f":fontfile='{title_font}'"
+                f":fontfile='{_font_path(title_font)}'"
                 f":fontsize={title_font_size}"
                 f":fontcolor={title_color}"
                 f":borderw=3:bordercolor=black"
@@ -263,7 +279,7 @@ class ShowcaseCard(BaseTool):
                 subtitle_path = _write_drawtext_textfile(text_tmp_dir, subtitle)
                 filters.append(
                     f"drawtext=textfile='{_safe_filter_path(subtitle_path)}':expansion=none"
-                    f":fontfile='segoeui.ttf'"
+                    f":fontfile='{_font_path('segoeui.ttf')}'"
                     f":fontsize={subtitle_font_size}"
                     f":fontcolor=white@0.85"
                     f":x=(w-text_w)/2:y=h-100"
@@ -274,7 +290,7 @@ class ShowcaseCard(BaseTool):
                 watermark_path = _write_drawtext_textfile(text_tmp_dir, watermark)
                 filters.append(
                     f"drawtext=textfile='{_safe_filter_path(watermark_path)}':expansion=none"
-                    f":fontfile='segoeui.ttf'"
+                    f":fontfile='{_font_path('segoeui.ttf')}'"
                     f":fontsize=36"
                     f":fontcolor=white@0.3"
                     f":x=(w-text_w)/2:y=(h-text_h)/2"

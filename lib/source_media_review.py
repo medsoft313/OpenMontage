@@ -100,7 +100,7 @@ def _probe_video(path: Path, tool_registry: Any) -> dict[str, Any]:
                 # Namespaced per source file: the tool writes a fixed
                 # frame_NNNN.jpg set, so a shared directory lets each video
                 # overwrite the previous one's frames.
-                "output_dir": str(path.parent / f".source_review_frames_{path.stem}"),
+                "output_dir": str(path.parent / f".source_review_frames_{path.name}"),
             })
             if sample_result.success:
                 # The frame list lives under "frames" (not "frame_paths"), as
@@ -285,6 +285,12 @@ def review_source_media(
         else:
             probe_data = _probe_image(file_path)
 
+        if not probe_data.get("technical_probe"):
+            reasons = "; ".join(probe_data.get("quality_risks", [])) or "probe returned no data"
+            logger.warning("Could not review %s: %s", file_path, reasons)
+            all_implications.append(f"Could not review {file_path.name}: {reasons}")
+            continue
+
         entry["technical_probe"] = probe_data.get("technical_probe", {})
         entry["quality_risks"] = probe_data.get("quality_risks", [])
         entry["representative_frames"] = probe_data.get("representative_frames", [])
@@ -324,7 +330,8 @@ def review_source_media(
     # Build overall summary
     if not reviewed_files:
         summary = "No user-supplied media files could be reviewed."
-        all_implications.append("No source media available — production is fully generated.")
+        if not all_implications:  # a failed probe is not "no media supplied"
+            all_implications.append("No source media available — production is fully generated.")
     else:
         summary = "; ".join(summaries)
 
@@ -402,14 +409,3 @@ def _infer_audio_usability(probe: dict, transcript: Optional[str]) -> list[str]:
     if dur > 5:
         uses.append("sound effect or ambient")
     return uses or ["audio clip"]
-
-
-def has_user_media(project_dir: Path) -> bool:
-    """Check if a project directory contains user-supplied media files."""
-    if not project_dir.exists():
-        return False
-    for ext_set in (_VIDEO_EXTENSIONS, _AUDIO_EXTENSIONS, _IMAGE_EXTENSIONS):
-        for ext in ext_set:
-            if list(project_dir.glob(f"*{ext}")):
-                return True
-    return False

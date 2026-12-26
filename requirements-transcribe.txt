@@ -1,0 +1,5 @@
+# Optional local transcription (tools/analysis/transcriber.py).
+#   pip install -r requirements-transcribe.txt
+faster-whisper>=1.2
+# faster-whisper 1.2.1 crashes with av 19 (open() rejects metadata_errors).
+av>=11,<19
