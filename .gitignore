@@ -28,6 +28,11 @@ tests/qa/output/
 # Project workspaces (generated assets, renders — all regenerable)
 projects/
 
+# Budget gate state (lib/budget_gate.py)
+budget_ledger.json
+budget_ledger.lock
+budget_approvals.json
+
 # Corpus directories (downloaded stock clips, thumbnails, embeddings —
 # regenerable from source APIs via corpus_builder). Explicit rule even
 # though most corpora live under projects/ since agents sometimes

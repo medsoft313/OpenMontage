@@ -96,6 +96,9 @@ class BgRemove(BaseTool):
         except ImportError:
             return ToolStatus.UNAVAILABLE
 
+    def estimate_cost(self, inputs: dict[str, Any]) -> float:
+        return 0.0  # no paid API: local processing and free downloads
+
     def execute(self, inputs: dict[str, Any]) -> ToolResult:
         input_path = Path(inputs["input_path"])
         if not input_path.exists():

@@ -19,6 +19,7 @@ import time
 from pathlib import Path
 from typing import Any
 
+from tools.provider_pricing import PriceQuoteRequired
 from tools.base_tool import (
     BaseTool,
     Determinism,
@@ -153,8 +154,8 @@ class DashscopeAsr(BaseTool):
         return ToolStatus.UNAVAILABLE
 
     def estimate_cost(self, inputs: dict[str, Any]) -> float:
-        # DashScope ASR pricing is per-minute; check console for actual cost.
-        return 0.0
+        # DashScope ASR is billed per minute, so the price is not known here.
+        raise PriceQuoteRequired("DashScope ASR is billed per minute; check the console price")
 
     def execute(self, inputs: dict[str, Any]) -> ToolResult:
         api_key = os.environ.get("DASHSCOPE_API_KEY")

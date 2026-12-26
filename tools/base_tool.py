@@ -417,6 +417,22 @@ def _cache_execute(fn: Callable) -> Callable:
     return wrapper
 
 
+def _budget_execute(fn: Callable) -> Callable:
+    """Wrap a tool's execute() with the budget gate. Not optional: if the gate
+    cannot be imported, the call fails instead of spending unchecked."""
+    if getattr(fn, "_budget_gated", False):
+        return fn
+
+    @functools.wraps(fn)
+    def wrapper(self, inputs: Any, *args: Any, **kwargs: Any):
+        from lib.budget_gate import run_gated
+
+        return run_gated(self, inputs, lambda: fn(self, inputs, *args, **kwargs))
+
+    wrapper._budget_gated = True  # type: ignore[attr-defined]
+    return wrapper
+
+
 class BaseTool(ABC):
     """Abstract base class for all OpenMontage tools."""
 
@@ -426,8 +442,9 @@ class BaseTool(ABC):
         impl = cls.__dict__.get("execute")
         if impl is not None and not getattr(impl, "__isabstractmethod__", False):
             # Cache is outermost: a hit skips both the live call and its event
-            # emission. Instrumentation wraps the raw implementation beneath it.
-            cls.execute = _cache_execute(_instrument_execute(impl))
+            # emission. Instrumentation wraps the raw implementation beneath it,
+            # and the budget gate sits between: a cache hit costs nothing.
+            cls.execute = _cache_execute(_budget_execute(_instrument_execute(impl)))
 
     # --- Identity (override in subclasses) ---
     name: str = ""

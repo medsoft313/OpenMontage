@@ -112,6 +112,9 @@ class ThreeJSAssetCatalog(BaseTool):
     fallback_tools: list[str] = []
     user_visible_verification = ["Review catalog-manifest.json and the model inventory before production use"]
 
+    def estimate_cost(self, inputs: dict[str, Any]) -> float:
+        return 0.0  # free downloads, no paid API
+
     def execute(self, params: dict[str, Any]) -> ToolResult:
         operation = params.get("operation")
         if operation == "list":

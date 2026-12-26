@@ -129,3 +129,14 @@ def pytest_collection_modifyitems(config, items):
     for item in items:
         if "live_api" in item.keywords:
             item.add_marker(skip)
+
+
+@pytest.fixture(autouse=True)
+def _budget_gate_off(request, monkeypatch):
+    """Mocked paid tools must not be blocked, nor write the real ledger.
+    tests/tools/test_budget_gate.py opts back in."""
+    if request.module.__name__.endswith("test_budget_gate"):
+        return
+    import lib.budget_gate
+
+    monkeypatch.setattr(lib.budget_gate, "run_gated", lambda tool, inputs, call: call())

@@ -115,13 +115,16 @@ class CostTracker:
         self._save()
         return entry_id
 
-    def reserve(self, entry_id: str, *, approved: bool = False) -> None:
+    def reserve(
+        self, entry_id: str, *, approved: bool = False, over_budget_ok: bool = False
+    ) -> None:
         """Reserve budget for an estimated entry.
 
         Raises BudgetExceededError in cap mode, or ApprovalRequiredError
         when the action exceeds the single-action approval threshold. Pass
         ``approved=True`` only after the user approved this specific action;
-        the cap still applies.
+        the cap still applies unless the user also approved going over it
+        (``over_budget_ok``).
         """
         entry = self._find(entry_id)
         self._require_status(entry, EntryStatus.ESTIMATED, "reserve")
@@ -149,7 +152,7 @@ class CostTracker:
                 f"Reservation of ${estimated:.2f} exceeds usable budget "
                 f"${self.usable_budget_usd:.2f}"
             )
-            if self.mode == BudgetMode.CAP:
+            if self.mode == BudgetMode.CAP and not over_budget_ok:
                 raise BudgetExceededError(message)
             if self.mode == BudgetMode.WARN:
                 entry["budget_warning"] = True

@@ -308,8 +308,13 @@ Checkpoints persist pipeline state as JSON in the project's `pipeline/` director
 
 ## Budget Governance
 
-The `CostTracker` applies spending controls when the orchestrating agent calls it.
-Tools do not call it themselves, so it is not a hard limit on spend.
+Every `BaseTool.execute()` that may cost money goes through `lib/budget_gate.py`,
+which blocks it when it exceeds the budget or the single-action threshold, or when
+its price is unknown (`observe` mode records instead of blocking). The user
+approves one blocked call with `python -m lib.budget_gate approve <id>`. The gate
+keeps its own `budget_ledger.json`; a `CostTracker` used by the orchestrating
+agent stays a planning record. Code that calls a provider without a tool is not
+covered.
 
 ### Lifecycle
 
