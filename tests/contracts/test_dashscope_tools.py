@@ -12,6 +12,7 @@ from pathlib import Path
 
 import pytest
 
+from lib.budget_gate import run_gated as _run_gated  # before conftest patches it
 from tools.base_tool import (
     BaseTool,
     ExecutionMode,
@@ -710,3 +711,43 @@ class TestDashscopeRegistryDiscovery:
         from tools.audio.tts_selector import TTSSelector
         selector = TTSSelector()
         assert DashscopeTTS().capability == "tts"
+
+
+def test_asr_success_is_reported_although_its_price_is_unknown(monkeypatch, tmp_path):
+    """A billed transcription must not turn into a failure while pricing it."""
+    import re
+    import sys
+    import types
+
+    import lib.budget_gate as gate
+
+    def resp(data):
+        return types.SimpleNamespace(status_code=200, json=lambda: data, raise_for_status=lambda: None)
+
+    done = {"output": {"task_status": "SUCCEEDED", "result": {"transcription_url": "fake://t"}}}
+    fake = types.ModuleType("requests")
+    fake.post = lambda url, **kw: resp({"output": {"task_id": "t"}})
+    fake.get = lambda url, **kw: resp({"transcripts": []} if url == "fake://t" else done)
+    monkeypatch.setitem(sys.modules, "requests", fake)
+    monkeypatch.setenv("DASHSCOPE_API_KEY", "fake-key")
+    # Real budget gate on a throwaway ledger (conftest turns it off elsewhere).
+    monkeypatch.setattr(gate, "run_gated", _run_gated)
+    monkeypatch.setattr(gate, "LEDGER", tmp_path / "budget_ledger.json")
+    gate.LEDGER.write_text('{"version": "1.0", "budget_spent_usd": 0.0, "entries": []}')
+    inputs = {
+        "audio_url": "https://example.com/a.mp3",
+        "poll_interval_seconds": 0,
+        "output_path": str(tmp_path / "asr.json"),
+    }
+
+    blocked = DashscopeAsr().execute(dict(inputs))
+    assert not blocked.success and "Budget check blocked" in blocked.error
+    request_id = re.search(r"approve (\w+)", blocked.error).group(1)
+    monkeypatch.setattr("sys.argv", ["budget_gate", "approve", request_id, "--max-usd", "0.25"])
+    gate.main()
+
+    result = DashscopeAsr().execute(dict(inputs))
+
+    assert result.success, result.error
+    assert result.cost_usd is None  # unknown, not free
+    assert gate._tracker().budget_spent_usd == 0.25  # the approved amount is charged

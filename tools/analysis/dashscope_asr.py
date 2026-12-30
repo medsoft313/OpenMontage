@@ -277,7 +277,7 @@ class DashscopeAsr(BaseTool):
                 "output": str(output_path),
             },
             artifacts=[str(output_path)],
-            cost_usd=self.estimate_cost(inputs),
+            cost_usd=None,  # price unknown: the budget gate keeps the approved amount
             model=payload["model"],
         )
 
