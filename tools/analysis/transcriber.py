@@ -98,6 +98,8 @@ class Transcriber(BaseTool):
         "Verify word timestamps align with speech",
     ]
 
+    _models: dict = {}  # loaded Whisper models, kept for the life of the process
+
     def get_status(self) -> ToolStatus:
         try:
             import faster_whisper  # noqa: F401
@@ -128,7 +130,10 @@ class Transcriber(BaseTool):
         if input_path.stat().st_size == 0:
             return ToolResult(success=False, error=f"Input file is empty: {input_path}")
 
-        output_dir.mkdir(parents=True, exist_ok=True)
+        try:
+            output_dir.mkdir(parents=True, exist_ok=True)
+        except OSError as exc:
+            return ToolResult(success=False, error=f"Cannot create output folder {output_dir}: {exc}")
 
         try:
             from faster_whisper import WhisperModel
@@ -158,13 +163,15 @@ class Transcriber(BaseTool):
             # Probing is advisory. CPU remains a safe deterministic baseline.
             pass
 
+        if inputs.get("device") == "cpu":
+            compute_type = "int8"  # a probed GPU type would fail on the CPU
         device = inputs.get("device") or device
         compute_type = inputs.get("compute_type") or compute_type
 
         def _transcribe_on(selected_device: str, selected_compute_type: str):
-            # Loaded models stay on the instance (the registry keeps one).
-            models = self.__dict__.setdefault("_models", {})
-            key = (model_size, selected_device, selected_compute_type)
+            # Loaded models are shared: video_analyzer builds a new tool per call.
+            models = Transcriber._models
+            key = (WhisperModel, model_size, selected_device, selected_compute_type)
             if key not in models:
                 try:
                     models[key] = WhisperModel(

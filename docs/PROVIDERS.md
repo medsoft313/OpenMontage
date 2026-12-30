@@ -877,7 +877,7 @@ result = registry.get("transcriber").execute({"input_path": "audio.wav", "output
 
 **Inputs:** `model_size` (default `base`), `language` (auto-detected if omitted), `device` (`cpu` or `cuda`; default CUDA when CTranslate2 sees a GPU, else CPU) and `compute_type` (default `int8` on CPU).
 
-**Model and cache:** nothing is downloaded or loaded at startup. The first transcription downloads the model from Hugging Face (about 142 MB on disk for `base`; larger sizes need much more) into `~/.cache/huggingface/hub`, or under `HF_HOME` if set. Later runs reuse it; set `HF_HUB_OFFLINE=1` to forbid any download. A loaded model is reused by the same tool instance.
+**Model and cache:** nothing is downloaded or loaded at startup. The first transcription downloads the model from Hugging Face (about 142 MB on disk for `base`; larger sizes need much more) into `~/.cache/huggingface/hub`, or under `HF_HOME` if set. Later runs reuse it; set `HF_HUB_OFFLINE=1` to forbid any download. A loaded model is kept in memory and reused until the process exits. The transcript is written to `output_dir` (default: beside the input) and replaces a `<name>_transcript.json` already there.
 
 **CPU:** measured once on Windows, `base`/`int8` transcribed 175 s of English speech in 74 s, model download included.
 

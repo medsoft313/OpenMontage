@@ -31,6 +31,7 @@ class FakeModel:
 @pytest.fixture
 def fake(monkeypatch):
     FakeModel.loads, FakeModel.calls, FakeModel.segments = [], [], []
+    monkeypatch.setattr(Transcriber, "_models", {})  # no model left over from another test
     monkeypatch.setitem(sys.modules, "faster_whisper", SimpleNamespace(WhisperModel=FakeModel))
     monkeypatch.setitem(sys.modules, "ctranslate2", SimpleNamespace(get_cuda_device_count=lambda: 0))
     return FakeModel
@@ -58,6 +59,14 @@ def test_model_is_loaded_once_and_reused(fake, audio):
     assert [path for path, _ in fake.calls] == [str(audio), str(audio)]
 
 
+def test_model_is_reused_by_a_second_tool_instance(fake, audio):
+    # video_analyzer builds a new Transcriber for every analysis.
+    Transcriber().execute({"input_path": str(audio)})
+    Transcriber().execute({"input_path": str(audio)})
+
+    assert fake.loads == [("base", "cpu", "int8")]
+
+
 def test_empty_audio_file_is_rejected_before_loading_a_model(fake, audio):
     audio.write_bytes(b"")
 
@@ -66,6 +75,16 @@ def test_empty_audio_file_is_rejected_before_loading_a_model(fake, audio):
     assert not result.success
     assert "empty" in result.error
     assert fake.loads == []
+
+
+def test_unusable_output_dir_returns_an_error(fake, audio, tmp_path):
+    occupied = tmp_path / "not_a_folder"
+    occupied.write_text("x", encoding="utf-8")
+
+    result = Transcriber().execute({"input_path": str(audio), "output_dir": str(occupied)})
+
+    assert not result.success
+    assert "output folder" in result.error
 
 
 def test_unreadable_audio_returns_an_error(fake, audio, monkeypatch):
@@ -101,6 +120,21 @@ def test_device_and_compute_type_can_be_chosen(fake, audio):
 
     assert result.success, result.error
     assert fake.loads == [("base", "cpu", "float32")]
+
+
+def test_forcing_cpu_on_a_gpu_machine_uses_a_cpu_compute_type(fake, audio, monkeypatch):
+    monkeypatch.setitem(
+        sys.modules,
+        "ctranslate2",
+        SimpleNamespace(
+            get_cuda_device_count=lambda: 1,
+            get_supported_compute_types=lambda device: {"float16"},
+        ),
+    )
+
+    Transcriber().execute({"input_path": str(audio), "device": "cpu"})
+
+    assert fake.loads == [("base", "cpu", "int8")]
 
 
 def test_missing_dependency_points_to_the_requirements_file(monkeypatch, audio):
