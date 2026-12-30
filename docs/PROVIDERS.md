@@ -859,6 +859,34 @@ Tencent TokenHub uses a credit-based pricing system (1 credit = 1.2 RMB ≈ $0.1
 
 ---
 
+### faster-whisper — Local Speech-to-Text
+
+> **Local transcription.** The `transcriber` tool (provider `faster-whisper`) turns an audio or video file into timestamped segments and words on your own machine. No API key, no per-call cost, no GPU required.
+
+**Install (optional):** `pip install -r requirements-transcribe.txt`, in the project's virtual environment.
+
+**Use:**
+
+```python
+from tools.tool_registry import registry
+
+registry.discover()
+result = registry.get("transcriber").execute({"input_path": "audio.wav", "output_dir": "out"})
+# writes out/audio_transcript.json
+```
+
+**Inputs:** `model_size` (default `base`), `language` (auto-detected if omitted), `device` (`cpu` or `cuda`; default CUDA when CTranslate2 sees a GPU, else CPU) and `compute_type` (default `int8` on CPU).
+
+**Model and cache:** nothing is downloaded or loaded at startup. The first transcription downloads the model from Hugging Face (about 142 MB on disk for `base`; larger sizes need much more) into `~/.cache/huggingface/hub`, or under `HF_HOME` if set. Later runs reuse it; set `HF_HUB_OFFLINE=1` to forbid any download. A loaded model is reused by the same tool instance.
+
+**CPU:** measured once on Windows, `base`/`int8` transcribed 175 s of English speech in 74 s, model download included.
+
+**Limitations:** proper nouns can be misheard ("Claude" came out as "Cloud" in that run); speaker labels need `whisperx` and `HF_TOKEN`; a failing CUDA run falls back to CPU and reports why in `gpu_fallback_reason`.
+
+**Not the same as:** `transcript_fetcher` downloads the subtitles YouTube already has and never listens to your file; `azure_stt`, `dashscope_asr` and `mistral_stt` upload audio to a paid cloud service and go through the budget controls.
+
+---
+
 ### Azure AI Speech — Speech-to-Text
 
 > **Cloud transcription.** Azure AI Speech Fast Transcription turns local audio into text with word-level timestamps, speaker diarization, and multi-language identification — no GPU required. Optional: the local faster-whisper `transcriber` remains the default offline STT path. When `AZURE_SPEECH_KEY` is set, the agent prefers `azure_stt` for cloud transcription.

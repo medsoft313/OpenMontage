@@ -32,7 +32,7 @@ class Transcriber(BaseTool):
     version = "0.1.0"
     tier = ToolTier.CORE
     capability = "analysis"
-    provider = "whisperx"
+    provider = "faster-whisper"
     stability = ToolStability.EXPERIMENTAL
     execution_mode = ExecutionMode.SYNC
     determinism = Determinism.DETERMINISTIC
@@ -63,6 +63,8 @@ class Transcriber(BaseTool):
                 "default": "base",
             },
             "language": {"type": "string", "description": "ISO 639-1 language code, or null for auto-detect"},
+            "device": {"type": "string", "enum": ["cpu", "cuda"], "description": "Default: cuda if available, else cpu"},
+            "compute_type": {"type": "string", "description": "CTranslate2 compute type, e.g. int8, float16, float32"},
             "diarize": {"type": "boolean", "default": False},
             "output_dir": {"type": "string", "description": "Directory for output files"},
         },
@@ -123,6 +125,8 @@ class Transcriber(BaseTool):
 
         if not input_path.exists():
             return ToolResult(success=False, error=f"Input file not found: {input_path}")
+        if input_path.stat().st_size == 0:
+            return ToolResult(success=False, error=f"Input file is empty: {input_path}")
 
         output_dir.mkdir(parents=True, exist_ok=True)
 
@@ -131,7 +135,7 @@ class Transcriber(BaseTool):
         except ImportError:
             return ToolResult(
                 success=False,
-                error="faster-whisper is not installed. Run: pip install faster-whisper",
+                error="faster-whisper is not installed. Run: pip install -r requirements-transcribe.txt",
             )
 
         start = time.time()
@@ -154,12 +158,26 @@ class Transcriber(BaseTool):
             # Probing is advisory. CPU remains a safe deterministic baseline.
             pass
 
+        device = inputs.get("device") or device
+        compute_type = inputs.get("compute_type") or compute_type
+
         def _transcribe_on(selected_device: str, selected_compute_type: str):
-            model = WhisperModel(
-                model_size,
-                device=selected_device,
-                compute_type=selected_compute_type,
-            )
+            # Loaded models stay on the instance (the registry keeps one).
+            models = self.__dict__.setdefault("_models", {})
+            key = (model_size, selected_device, selected_compute_type)
+            if key not in models:
+                try:
+                    models[key] = WhisperModel(
+                        model_size,
+                        device=selected_device,
+                        compute_type=selected_compute_type,
+                    )
+                except Exception as exc:
+                    raise RuntimeError(
+                        f"Could not load Whisper model {model_size!r} on {selected_device} "
+                        f"(it is downloaded on first use): {type(exc).__name__}: {exc}"
+                    ) from exc
+            model = models[key]
             segments_iter, transcription_info = model.transcribe(
                 str(input_path),
                 language=language,
@@ -198,14 +216,20 @@ class Transcriber(BaseTool):
 
         gpu_fallback_reason = None
         try:
-            segments, word_timestamps, info = _transcribe_on(device, compute_type)
+            try:
+                segments, word_timestamps, info = _transcribe_on(device, compute_type)
+            except Exception as exc:
+                if device == "cpu":
+                    raise
+                gpu_fallback_reason = f"{type(exc).__name__}: {exc}"
+                device = "cpu"
+                compute_type = "int8"
+                segments, word_timestamps, info = _transcribe_on(device, compute_type)
         except Exception as exc:
-            if device == "cpu":
-                raise
-            gpu_fallback_reason = f"{type(exc).__name__}: {exc}"
-            device = "cpu"
-            compute_type = "int8"
-            segments, word_timestamps, info = _transcribe_on(device, compute_type)
+            return ToolResult(
+                success=False,
+                error=f"Could not transcribe {input_path}: {type(exc).__name__}: {exc}",
+            )
 
         detected_language = language or info.language
         duration = info.duration

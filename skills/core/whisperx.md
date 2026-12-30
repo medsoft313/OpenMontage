@@ -13,6 +13,8 @@ scene analysis from dialogue.
 |------|-----------|
 | `transcriber` | Speech-to-text with word timestamps, language detection, optional diarization |
 
+Setup, model cache, CPU use and limitations: "faster-whisper — Local Speech-to-Text" in `docs/PROVIDERS.md`.
+
 ## How It Works
 
 1. **Model loading:** faster-whisper loads the specified model size (tiny through large-v3). Defaults to `base` for speed. Use `large-v3` for production quality.
