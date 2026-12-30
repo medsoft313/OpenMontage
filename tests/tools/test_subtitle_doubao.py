@@ -25,7 +25,7 @@ def test_doubao_words_preserve_seconds_and_input(tmp_path, fmt):
                                     "output_path": str(output)})
     assert result.success
     assert segments == original
-    content = output.read_text()
+    content = output.read_text(encoding="utf-8")
     if fmt == "json":
         cue = json.loads(content)["cues"][0]
         assert (cue["start"], cue["end"], cue["text"]) == (0.045, 1.615, "中国DeepSeek模型")
@@ -41,7 +41,7 @@ def test_canonical_english_output_unchanged(tmp_path):
         {"word": "Hello", "start": 0, "end": 0.5},
         {"word": "world.", "start": 0.5, "end": 1}]}], "output_path": str(output)})
     assert result.success
-    assert output.read_text() == "1\n00:00:00,000 --> 00:00:01,000\nHello world.\n"
+    assert output.read_text(encoding="utf-8") == "1\n00:00:00,000 --> 00:00:01,000\nHello world.\n"
 
 
 def test_sentence_only_doubao_input(tmp_path):
@@ -49,7 +49,7 @@ def test_sentence_only_doubao_input(tmp_path):
     result = SubtitleGen().execute({"segments": [{"text": "你好。", "startTime": 1.2,
                                                   "endTime": 2.3}], "output_path": str(output)})
     assert result.success
-    assert "00:00:01,200 --> 00:00:02,300\n你好。" in output.read_text()
+    assert "00:00:01,200 --> 00:00:02,300\n你好。" in output.read_text(encoding="utf-8")
 
 
 @pytest.mark.parametrize("timing", [{}, {"start": 0}, {"startTime": 0},
@@ -80,8 +80,8 @@ def test_karaoke_spacing_and_word_timing(tmp_path, fmt):
         {"word": "国", "startTime": 0.5, "endTime": 1}]}], "format": fmt,
         "highlight_style": "karaoke", "output_path": str(output)})
     assert result.success
-    assert "<b>中</b>国" in output.read_text()
-    assert "中<b>国</b>" in output.read_text()
+    assert "<b>中</b>国" in output.read_text(encoding="utf-8")
+    assert "中<b>国</b>" in output.read_text(encoding="utf-8")
 
 
 def test_mixed_text_preserves_english_word_spaces():
@@ -152,6 +152,6 @@ def test_chinese_cue_length_uses_actual_text(tmp_path):
     result = SubtitleGen().execute({"segments": [{"words": words}], "format": "json",
         "max_chars_per_line": 4, "max_words_per_cue": 8, "output_path": str(output)})
     assert result.success
-    cues = json.loads(output.read_text())["cues"]
+    cues = json.loads(output.read_text(encoding="utf-8"))["cues"]
     assert [c["text"] for c in cues] == ["中国团队", "发布模型"]
     assert [(c["start"], c["end"]) for c in cues] == [(0, 4), (4, 8)]

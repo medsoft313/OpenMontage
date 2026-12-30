@@ -23,6 +23,7 @@ from tools.base_tool import (
 from tools.graphics.dashscope_image import DashscopeImage
 from tools.audio.dashscope_tts import DashscopeTTS
 from tools.analysis.dashscope_asr import DashscopeAsr
+from tools.provider_pricing import PriceQuoteRequired
 
 TOOLS = [DashscopeImage, DashscopeTTS, DashscopeAsr]
 PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
@@ -171,7 +172,10 @@ class TestContract:
         elif cls is DashscopeTTS:
             cost = tool.estimate_cost({"text": "test"})
         else:
-            cost = tool.estimate_cost({"audio_url": "https://x.com/a.mp3"})
+            # ASR per-minute price is unknown: it must raise, not guess.
+            with pytest.raises(PriceQuoteRequired):
+                tool.estimate_cost({"audio_url": "https://x.com/a.mp3"})
+            return
         assert isinstance(cost, float)
         assert cost >= 0.0
 
