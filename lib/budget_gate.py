@@ -16,10 +16,44 @@ LEDGER_CONFIG = LEDGER.parent / "config.yaml"
 _covered = threading.local()  # the reservation the current call runs under
 
 
+def _check_ledger():
+    """Raise unless the ledger is one whose totals can be trusted."""
+    from tools.cost_tracker import EntryStatus
+
+    def amount(value):  # bool is an int; NaN and infinity fail the range
+        return type(value) in (int, float) and 0 <= value < float("inf")
+
+    def require(ok, what):
+        if not ok:
+            raise ValueError(f"invalid budget ledger {LEDGER}: {what}. Restore a backup")
+
+    data = json.loads(LEDGER.read_text(encoding="utf-8"))
+    require(isinstance(data, dict), "not an object")
+    entries = data.get("entries")
+    require(isinstance(entries, list), "'entries' is not a list")
+    statuses = [status.value for status in EntryStatus]
+    spent = 0.0
+    for entry in entries:
+        require(isinstance(entry, dict), "an entry is not an object")
+        require(entry.get("status") in statuses, "unknown entry status")
+        for field in ("estimated_usd", "reserved_usd", "actual_usd"):
+            require(amount(entry.get(field)), f"bad {field}")
+        if entry["status"] in (EntryStatus.COMPLETED.value, EntryStatus.FAILED.value):
+            spent += entry["actual_usd"]
+    stored = data.get("budget_spent_usd", 0.0)
+    require(amount(stored) and stored <= spent + 1e-4, "spent total exceeds its entries")
+
+
 def _tracker():
     from lib.config_model import BudgetMode, OpenMontageConfig
     from tools.cost_tracker import CostTracker
 
+    if not LEDGER.exists():  # a lost ledger must not restore the budget
+        raise FileNotFoundError(
+            f"no budget ledger at {LEDGER}. Run 'python -m lib.budget_gate init' only if no "
+            "ledger ever existed, otherwise restore a backup"
+        )
+    _check_ledger()
     cfg = OpenMontageConfig.load(LEDGER_CONFIG).budget
     tracker = CostTracker(
         budget_total_usd=cfg.total_usd,
@@ -71,11 +105,16 @@ def _read_approvals():
 
 def main():
     parser = argparse.ArgumentParser(prog="python -m lib.budget_gate")
-    parser.add_argument("command", choices=["status", "approve"])
+    parser.add_argument("command", choices=["status", "approve", "init"])
     parser.add_argument("request_id", nargs="?")
     parser.add_argument("--max-usd", type=float)
     args = parser.parse_args()
     with _locked():
+        if args.command == "init":
+            if LEDGER.exists():
+                parser.error(f"{LEDGER} already exists and is left untouched")
+            write_json_atomic(LEDGER, {"version": "1.0", "budget_spent_usd": 0.0, "entries": []})
+            return
         approvals = _read_approvals()
         if args.command == "status":
             print(json.dumps({**_tracker().cost_snapshot(), "requests": approvals}, indent=2))
@@ -130,6 +169,7 @@ def _reserve(tool, inputs, usd, why):
             except (ApprovalRequiredError, BudgetExceededError) as exc:
                 why, amount = str(exc), None
         if amount is None:
+            _tracker()  # raises on a missing ledger, so no request file is written
             approvals[key] = {"tool": tool.name, "estimated_usd": usd, "max_usd": None}
             write_json_atomic(_approvals_path(), approvals)
             cap = "" if usd is not None else " --max-usd <amount>"

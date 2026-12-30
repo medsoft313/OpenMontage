@@ -316,6 +316,10 @@ keeps its own `budget_ledger.json`; a `CostTracker` used by the orchestrating
 agent stays a planning record. Code that calls a provider without a tool is not
 covered.
 
+Paid calls are blocked while the ledger is missing or invalid. Create it once with
+`python -m lib.budget_gate init`, only if no ledger ever existed; otherwise restore
+a backup. `init` never overwrites an existing file.
+
 ### Lifecycle
 
 ```
